@@ -7,12 +7,12 @@ from src.analyzer import load_data, get_annual_stats, get_city_summary, get_worl
 from src.predictor import predict_temperature
 
 st.set_page_config(
-    page_title="ClimatePulse — Мониторинг глобального потепления",
+    page_title="ClimatePulse — Как меняется климат в твоем городе",
     page_icon="🌍",
     layout="wide",
 )
 
-# Кастомные стили для карточек KPI, отступов и вкладок
+# Кастомные стили для карточек и удобного чтения
 st.markdown(
     """
     <style>
@@ -32,9 +32,18 @@ st.markdown(
         color: #475569;
     }
     button[data-baseweb="tab"] {
-        font-size: 15px;
+        font-size: 16px;
         font-weight: 600;
-        padding: 10px 16px;
+        padding: 10px 18px;
+    }
+    .verdict-box {
+        background-color: #EFF6FF;
+        border-left: 5px solid #3B82F6;
+        padding: 16px 20px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 16px;
+        color: #1E3A8A;
     }
     </style>
     """,
@@ -48,87 +57,121 @@ def get_cached_data():
 
 
 df = get_cached_data()
+world_df = get_world_summary(df)
 
-# Боковая панель (навигация и фильтры)
+# --- БОКОВАЯ ПАНЕЛЬ (ПОШАГОВЫЙ ВЫБОР) ---
 st.sidebar.title("🌍 ClimatePulse")
-st.sidebar.caption("Аналитика климатических изменений (1970–2025)")
+st.sidebar.write("Узнай, как изменился климат за 55 лет (1970–2025)")
+st.sidebar.markdown("---")
 
+st.sidebar.markdown("**Шаг 1. Выберите страну**")
 countries = ["Все страны"] + sorted(df["country"].unique().tolist())
-selected_country = st.sidebar.selectbox("Выберите страну:", countries)
+selected_country = st.sidebar.selectbox("Страна:", countries, label_visibility="collapsed")
 
+st.sidebar.markdown("**Шаг 2. Выберите город**")
 if selected_country == "Все страны":
     available_cities = sorted(df["city"].unique().tolist())
 else:
     available_cities = sorted(df[df["country"] == selected_country]["city"].unique().tolist())
 
-selected_city = st.sidebar.selectbox("Выберите город:", available_cities)
+selected_city = st.sidebar.selectbox("Город:", available_cities, label_visibility="collapsed")
 
+st.sidebar.markdown("**Шаг 3. Какое время года смотрим?**")
 selected_season = st.sidebar.radio(
-    "Период анализа:",
+    "Сезон:",
     ["Весь год", "Зима (Дек–Фев)", "Лето (Июн–Авг)"],
+    label_visibility="collapsed",
 )
 
 annual_df = get_annual_stats(df, selected_city, season=selected_season)
 summary = get_city_summary(annual_df)
 
-# Кнопка скачивания отчета по выбранному городу
+st.sidebar.markdown("---")
 csv_export = annual_df.to_csv(index=False).encode("utf-8-sig")
 st.sidebar.download_button(
-    label=f"📥 Скачать отчет ({selected_city})",
+    label=f"📥 Скачать таблицу данных ({selected_city})",
     data=csv_export,
     file_name=f"climate_{selected_city}_{selected_season}.csv",
     mime="text/csv",
     use_container_width=True,
 )
 
-st.sidebar.markdown("---")
-st.sidebar.info(
-    "**Зачем это нужно?**\n\n"
-    "Глобальное потепление часто кажется абстрактной цифрой. "
-    "Этот дашборд показывает на реальных исторических данных (ERA5), "
-    "как меняется температура в конкретных городах и что нас ждет к 2050 году."
-)
+with st.sidebar.expander("ℹ️ Откуда взяты данные?"):
+    st.write(
+        "Используются реальные архивные метеоданные (ERA5) с 1970 по 2025 год. "
+        "Мы сравниваем современную температуру с климатической нормой 1970–2000 годов."
+    )
 
-# Заголовок главной страницы
-st.title(f"🌡️ Климатический профиль: {selected_city} ({selected_season})")
+# --- ГЛАВНЫЙ ЭКРАН ---
+st.title(f"🌡️ Как меняется климат: {selected_city} ({selected_season.lower()})")
 
-# Блок ключевых метрик (KPI)
+# Понятный вердикт простыми словами
+change = summary["temp_change"]
+if change >= 1.5:
+    verdict_text = (
+        f"🔥 <b>Сильное потепление:</b> за последние 50 лет температура в г. {selected_city} "
+        f"выросла на <b>+{change:.2f} °C</b>. Это быстрее, чем в среднем по планете — климат заметно меняется."
+    )
+elif change > 0.3:
+    verdict_text = (
+        f"📈 <b>Умеренное потепление:</b> за 50 лет в г. {selected_city} стало теплее на <b>+{change:.2f} °C</b>. "
+        f"Жаркие годы стали случаться значительно чаще, чем в XX веке."
+    )
+else:
+    verdict_text = (
+        f"⚖️ <b>Стабильный климат:</b> за 50 лет средняя температура в г. {selected_city} "
+        f"изменилась незначительно (<b>{change:+.2f} °C</b>)."
+    )
+
+st.markdown(f'<div class="verdict-box">{verdict_text}</div>', unsafe_allow_html=True)
+
+# Блок ключевых карточек с понятными подписями и подсказками
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("Средняя t° (последние 10 лет)", f"{summary['current_avg']} °C")
+col1.metric(
+    "Обычная t° сейчас",
+    f"{summary['current_avg']} °C",
+    help="Средняя температура за последние 10 лет (2016–2025).",
+)
 col2.metric(
-    "Рост за 50 лет",
+    "На сколько потеплело",
     f"{summary['temp_change']:+.2f} °C",
-    delta=f"{summary['temp_change']:+.2f} °C",
+    delta=f"{summary['temp_change']:+.2f} °C за 50 лет",
     delta_color="inverse",
+    help="Разница между температурой 1970-х годов и последних 10 лет.",
 )
 col3.metric(
     "Самый жаркий год",
-    f"{summary['hottest_year']}",
-    f"Средняя: {summary['hottest_temp']} °C",
+    f"{summary['hottest_year']} г.",
+    f"В среднем {summary['hottest_temp']} °C",
     delta_color="off",
+    help="Год с самой высокой средней температурой за всю историю наблюдений с 1970 года.",
 )
 col4.metric(
     "Самый холодный год",
-    f"{summary['coldest_year']}",
-    f"Средняя: {summary['coldest_temp']} °C",
+    f"{summary['coldest_year']} г.",
+    f"В среднем {summary['coldest_temp']} °C",
     delta_color="off",
+    help="Год с самой низкой средней температурой за всю историю наблюдений с 1970 года.",
 )
 
 st.markdown("<br>", unsafe_allow_html=True)
 
-# 5 вкладок дашборда
+# 5 вкладок с простыми и понятными названиями
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "📊 Аномалии и Warming Stripes",
-    "🆚 Сравнение городов",
-    "🔮 AI-прогноз до 2050 года",
-    "🗺️ Карта мира и рейтинг",
-    "🌱 Твой вклад в решение",
+    "📊 История климата",
+    "🆚 Сравнить с другими",
+    "🔮 Что будет в 2050 году",
+    "🗺️ Где теплеет быстрее всего",
+    "🌱 Как я могу помочь",
 ])
 
-# --- ВКЛАДКА 1: ОБЗОР И ТЕПЛОВЫЕ ПОЛОСЫ ---
+# --- ВКЛАДКА 1: ИСТОРИЯ КЛИМАТА ---
 with tab1:
-    st.subheader("Тепловые полосы (Warming Stripes)")
-    st.caption("Каждый столбец — один год (1970–2025). Синий — холоднее нормы, красный — теплее. Наведите курсор для деталей.")
+    st.subheader("Климатический штрих-код города (1970 → 2025)")
+    st.write(
+        "Каждая вертикальная полоска — это один год. **Синий цвет** означает, что год был холоднее обычного, "
+        "**красный** — теплее. Обратите внимание, как справа почти все полосы становятся красными."
+    )
 
     fig_stripes = px.bar(
         annual_df,
@@ -143,7 +186,7 @@ with tab1:
     fig_stripes.update_layout(
         yaxis_visible=False,
         xaxis_title="",
-        height=200,
+        height=190,
         margin=dict(l=0, r=0, t=10, b=20),
         bargap=0.03,
         paper_bgcolor="rgba(0,0,0,0)",
@@ -151,34 +194,37 @@ with tab1:
     )
     st.plotly_chart(fig_stripes, use_container_width=True, config={"displayModeBar": False})
 
-    st.subheader("График температурных аномалий (отклонение от нормы 1970–2000 гг.)")
+    st.subheader("Насколько каждый год отличался от нормы (1970–2000 гг.)")
+    st.caption("Столбцы вверх (красные) — годы теплее нормы. Столбцы вниз (синие) — годы холоднее нормы.")
+
     fig_anom = px.bar(
         annual_df,
         x="year",
         y="anomaly",
         color="anomaly",
         color_continuous_scale="RdBu_r",
-        labels={"year": "Год", "anomaly": "Аномалия (°C)"},
+        labels={"year": "Год", "anomaly": "Отклонение (°C)"},
     )
     fig_anom.update_layout(
-        height=350,
-        margin=dict(l=10, r=10, t=20, b=20),
+        height=340,
+        margin=dict(l=10, r=10, t=15, b=20),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
+        coloraxis_showscale=False,
     )
     st.plotly_chart(fig_anom, use_container_width=True, config={"displayModeBar": False})
 
 # --- ВКЛАДКА 2: СРАВНЕНИЕ ГОРОДОВ ---
 with tab2:
-    st.subheader(f"Сравнение динамики потепления между городами ({selected_season})")
-    all_cities = sorted(df["city"].unique().tolist())
+    st.subheader(f"Сравнение г. {selected_city} с другими городами мира")
+    st.write("Добавьте или удалите города в списке ниже, чтобы сравнить, где климат меняется быстрее.")
 
-    # Выбранный в меню город всегда попадает в сравнение первым
+    all_cities = sorted(df["city"].unique().tolist())
     base_cities = ["Красноярск", "Москва", "Лондон", "Каир"]
     default_compare = [selected_city] + [c for c in base_cities if c in all_cities and c != selected_city][:3]
 
     compare_cities = st.multiselect(
-        "Выберите города для сравнения:",
+        "Города на графике:",
         options=all_cities,
         default=default_compare,
     )
@@ -192,11 +238,14 @@ with tab2:
         merged_comp = pd.concat(comp_frames, ignore_index=True)
 
         metric_choice = st.radio(
-            "Что сравниваем:",
-            ["Температурная аномалия (скорость потепления)", "Абсолютная средняя температура (°C)"],
+            "Что показать на графике:",
+            [
+                "Скорость потепления (насколько стало теплее относительно нормы)",
+                "Реальная температура воздуха (°C)",
+            ],
             horizontal=True,
         )
-        y_col = "anomaly" if "Аномалия" in metric_choice else "avg_temp"
+        y_col = "anomaly" if "Скорость" in metric_choice else "avg_temp"
 
         fig_comp = px.line(
             merged_comp,
@@ -207,30 +256,118 @@ with tab2:
             labels={"year": "Год", y_col: "°C", "city": "Город"},
         )
         fig_comp.update_layout(
-            height=430,
+            height=420,
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             hovermode="x unified",
         )
         st.plotly_chart(fig_comp, use_container_width=True, config={"displayModeBar": False})
     else:
-        st.warning("Выберите хотя бы один город для отображения графика.")
+        st.info("👆 Выберите хотя бы один город в списке выше, чтобы построить график.")
 
-# --- ВКЛАДКА 3: AI-ПРОГНОЗ ---
+# --- ВКЛАДКА 3: ПРОГНОЗ НА БУДУЩЕЕ ---
 with tab3:
-    st.subheader(f"Прогноз изменения температуры для г. {selected_city} ({selected_season})")
-    target_year = st.slider("Горизонт прогноза (год):", min_value=2030, max_value=2070, value=2050, step=5)
+    st.subheader(f"Каким будет климат в г. {selected_city} в будущем?")
+    target_year = st.slider(
+        "Передвиньте ползунок, чтобы выбрать год прогноза:",
+        min_value=2030,
+        max_value=2070,
+        value=2050,
+        step=5,
+    )
     pred = predict_temperature(annual_df, target_year=target_year)
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Темп потепления", f"{pred['warming_per_decade']:+.2f} °C / 10 лет")
-    c2.metric(f"Прогноз средней t° в {target_year} г.", f"{pred['temp_2050']} °C")
-    c3.metric(f"Ожидаемый прирост к {target_year} г.", f"{pred['extra_warming']:+.2f} °C")
+    c1.metric(
+        "Скорость нагрева",
+        f"{pred['warming_per_decade']:+.2f} °C",
+        "каждые 10 лет",
+        delta_color="off",
+    )
+    c2.metric(
+        f"Ожидаемая t° в {target_year} г.",
+        f"{pred['temp_2050']} °C",
+        f"сейчас {summary['current_avg']} °C",
+        delta_color="off",
+    )
+    c3.metric(
+        f"Станет теплее еще на",
+        f"{pred['extra_warming']:+.2f} °C",
+        f"к {target_year} году",
+        delta_color="off",
+    )
+
+    # Поиск климатического близнеца (только для режима "Весь год")
+    if selected_season == "Весь год":
+        other_cities = world_df[world_df["city"] != selected_city].copy()
+        other_cities["diff"] = (other_cities["current_avg"] - pred["temp_2050"]).abs()
+        twin = other_cities.sort_values("diff").iloc[0]
+
+        fig_comp = px.line(
+            merged_comp,
+            x="year",
+            y=y_col,
+            color="city",
+            markers=True,
+            labels={"year": "Год", y_col: "°C", "city": "Город"},
+        )
+        fig_comp.update_layout(
+            height=420,
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            hovermode="x unified",
+        )
+        st.plotly_chart(fig_comp, use_container_width=True, config={"displayModeBar": False})
+    else:
+        st.info("👆 Выберите хотя бы один город в списке выше, чтобы построить график.")
+
+# --- ВКЛАДКА 3: ПРОГНОЗ НА БУДУЩЕЕ ---
+with tab3:
+    st.subheader(f"Каким будет климат в г. {selected_city} в будущем?")
+    target_year = st.slider(
+        "Передвиньте ползунок, чтобы выбрать год прогноза:",
+        min_value=2030,
+        max_value=2070,
+        value=2050,
+        step=5,
+    )
+    pred = predict_temperature(annual_df, target_year=target_year)
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric(
+        "Скорость нагрева",
+        f"{pred['warming_per_decade']:+.2f} °C",
+        "каждые 10 лет",
+        delta_color="off",
+    )
+    c2.metric(
+        f"Ожидаемая t° в {target_year} г.",
+        f"{pred['temp_2050']} °C",
+        f"сейчас {summary['current_avg']} °C",
+        delta_color="off",
+    )
+    c3.metric(
+        "Станет теплее еще на",
+        f"{pred['extra_warming']:+.2f} °C",
+        f"к {target_year} году",
+        delta_color="off",
+    )
+
+    if selected_season == "Весь год":
+        other_cities = world_df[world_df["city"] != selected_city].copy()
+        other_cities["diff"] = (other_cities["current_avg"] - pred["temp_2050"]).abs()
+        twin = other_cities.sort_values("diff").iloc[0]
+
+        if twin["diff"] <= 2.5:
+            st.info(
+                f"🧭 **Наглядное сравнение:** к **{target_year} году** среднегодовая температура в г. **{selected_city}** "
+                f"(~{pred['temp_2050']} °C) станет примерно такой же, как сегодня в г. **{twin['city']}** "
+                f"({twin['country']}, сейчас там {twin['current_avg']} °C)."
+            )
 
     f_df = pred["forecast_df"]
     fig_pred = go.Figure()
 
-    # Коридор неопределенности (±1 стандартное отклонение)
     fig_pred.add_trace(go.Scatter(
         x=pd.concat([f_df["year"], f_df["year"][::-1]]),
         y=pd.concat([f_df["upper_bound"], f_df["lower_bound"][::-1]]),
@@ -239,65 +376,55 @@ with tab3:
         line=dict(color="rgba(255,255,255,0)"),
         hoverinfo="skip",
         showlegend=True,
-        name="Коридор погодных колебаний (±1σ)",
+        name="Возможные колебания погоды",
     ))
 
-    # Исторические данные
     fig_pred.add_trace(go.Scatter(
         x=annual_df["year"],
         y=annual_df["avg_temp"],
         mode="lines+markers",
-        name="Исторические данные",
+        name="Реальная температура (1970–2025)",
         line=dict(color="#1f77b4", width=2),
     ))
 
-    # Линия тренда
     fig_pred.add_trace(go.Scatter(
         x=f_df["year"],
         y=f_df["trend_temp"],
         mode="lines",
-        name="Линейный ML-тренд и прогноз",
+        name="Прогноз (линия тренда)",
         line=dict(color="#d62728", dash="dash", width=3),
     ))
 
     fig_pred.update_layout(
         xaxis_title="Год",
         yaxis_title="Средняя температура (°C)",
-        height=430,
+        height=400,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         hovermode="x unified",
     )
     st.plotly_chart(fig_pred, use_container_width=True, config={"displayModeBar": False})
 
-    if pred["warming_per_decade"] > 0:
-        st.error(
-            f"⚠️ **Вывод модели:** при сохранении текущего тренда средняя температура в г. {selected_city} "
-            f"растет на **{pred['warming_per_decade']} °C каждые 10 лет**. "
-            f"К {target_year} году она может достичь **{pred['temp_2050']} °C**, что усилит риски "
-            f"аномальной жары, засух и деградации экосистем."
-        )
-
-    st.markdown("### 🛡️ Рекомендуемые меры адаптации для города")
+    st.markdown(f"### 🛡️ Что нужно делать г. {selected_city}, чтобы адаптироваться?")
     curr_t = summary["current_avg"]
 
     if curr_t < 2.0:
         measures = [
-            "**Мониторинг грунтов и инфраструктуры:** таяние сезонной мерзлоты и перепады через 0 °C разрушают дороги и фундаменты.",
-            "**Защита от лесных пожаров и смога:** усиление противопожарных полос и систем очистки воздуха в летний период.",
-            "**Модернизация ливневой канализации:** более теплые зимы и весна приводят к резкому таянию снега и паводкам.",
+            "**Укреплять дороги и фундаменты:** из-за оттепелей и таяния мерзлоты грунт становится нестабильным.",
+            "**Защищать леса от пожаров:** более сухое и жаркое лето повышает риск лесных пожаров и смога.",
+            "**Обновлять ливневки:** быстрое весеннее таяние снега создает риск подтопления улиц.",
         ]
     elif curr_t > 22.0:
         measures = [
-            "**Борьба с «островами тепла»:** озеленение крыш, высадка теневых аллей и использование светлых светоотражающих покрытий.",
-            "**Охлаждающие хабы и питьевые фонтаны:** создание бесплатных зон охлаждения для уязвимых групп населения в пик жары.",
-            "**Умное водоснабжение:** переход на капельный полив парков и повторное использование технической воды.",
+            "**Высаживать больше деревьев и «зеленых крыш»:** тень и растения снижают жару на улицах на 3–5 °C.",
+            "**Открывать прохладные зоны отдыха:** питьевые фонтаны и кондиционируемые помещения защищают людей в пик жары.",
+            "**Экономить воду:** внедрение умного капельного полива парков и повторного использования воды.",
         ]
     else:
         measures = [
-            "**Развитие зеленого каркаса:** парки и водно-зеленые коридоры снижают летнюю температуру в жилых кварталах на 2–4 °C.",
-            "**Энергоэффективность зданий:** теплоизоляция фасадов снижает затраты на отопление зимой и кондиционирование летом.",
-            "**Устойчивый городской транспорт:** развитие электротранспорта и велоинфраструктуры для снижения локальных выбросов.",
+            "**Создавать больше парков и скверов:** зелень охлаждает город летом и очищает воздух.",
+            "**Утеплять дома:** современная теплоизоляция экономит энергию на обогрев зимой и кондиционеры летом.",
+            "**Развивать удобный общественный транспорт и велодорожки:** меньше машин — чище воздух и меньше выбросов.",
         ]
 
     for m in measures:
@@ -305,10 +432,8 @@ with tab3:
 
 # --- ВКЛАДКА 4: КАРТА МИРА И РЕЙТИНГ ---
 with tab4:
-    st.subheader("Глобальная карта скорости потепления (1970–2025)")
-    st.caption("Размер и цвет круга показывают, насколько градусов выросла среднегодовая температура за 50 лет.")
-
-    world_df = get_world_summary(df)
+    st.subheader("Карта мира: где теплеет быстрее всего?")
+    st.write("Чем **больше и краснее** круг на карте, тем сильнее выросла температура в этом городе за 50 лет.")
 
     fig_map = px.scatter_geo(
         world_df,
@@ -330,13 +455,14 @@ with tab4:
         labels={
             "temp_change": "Рост t° (+°C)",
             "country": "Страна",
-            "current_avg": "Текущая средняя t° (°C)",
+            "current_avg": "Обычная t° сейчас (°C)",
         },
     )
-    fig_map.update_layout(height=480, margin=dict(l=0, r=0, t=10, b=0))
+    fig_map.update_layout(height=460, margin=dict(l=0, r=0, t=10, b=0))
     st.plotly_chart(fig_map, use_container_width=True, config={"displayModeBar": False})
 
-    st.subheader("🏆 Антирейтинг: где потепление идет быстрее всего")
+    st.subheader("🏆 Рейтинг городов по скорости потепления")
+    st.caption("Нажмите на заголовок любого столбца, чтобы отсортировать таблицу.")
     display_df = world_df[["city", "country", "current_avg", "temp_change", "hottest_year"]].copy()
     max_change = float(display_df["temp_change"].max())
 
@@ -347,34 +473,34 @@ with tab4:
         column_config={
             "city": st.column_config.TextColumn("Город"),
             "country": st.column_config.TextColumn("Страна"),
-            "current_avg": st.column_config.NumberColumn("Средняя t° (10 лет)", format="%.1f °C"),
+            "current_avg": st.column_config.NumberColumn("Обычная t° сейчас", format="%.1f °C"),
             "temp_change": st.column_config.ProgressColumn(
                 "Рост за 50 лет",
                 format="+%.2f °C",
                 min_value=0,
                 max_value=round(max_change + 0.2, 1),
             ),
-            "hottest_year": st.column_config.NumberColumn("Рекордный год", format="%d"),
+            "hottest_year": st.column_config.NumberColumn("Самый жаркий год", format="%d"),
         },
     )
 
 # --- ВКЛАДКА 5: ПЕРСОНАЛЬНЫЙ ВКЛАД В РЕШЕНИЕ ---
 with tab5:
-    st.subheader("🌱 Как твои привычки замедляют глобальное потепление")
+    st.subheader("🌱 Калькулятор полезных экопривычек")
     st.write(
-        "Каждый человек может снизить выбросы парниковых газов. "
-        "Отметь действия, которые ты готов внедрить, и посмотри на эффект за 10 лет:"
+        "Даже небольшие изменения в повседневной жизни сокращают выбросы углекислого газа (CO₂). "
+        "Отметьте шаги, которые вам подходят, и посмотрите, какой результат это даст:"
     )
 
     col_a, col_b = st.columns(2)
     with col_a:
-        transport = st.checkbox("🚲 Заменить поездки на авто (<5 км) на велосипед или пешие прогулки (-0.4 т CO₂/год)")
-        transit = st.checkbox("🚌 Пересесть с личного авто на общественный транспорт (-1.1 т CO₂/год)")
-        energy = st.checkbox("💡 Перейти на LED-освещение и выключать приборы из розетки (-0.3 т CO₂/год)")
+        transport = st.checkbox("🚲 Ходить пешком или ездить на велосипеде на короткие расстояния (-0.4 т CO₂/год)")
+        transit = st.checkbox("🚌 Чаще выбирать автобус или метро вместо личного авто (-1.1 т CO₂/год)")
+        energy = st.checkbox("💡 Использовать LED-лампы и выключать технику из розетки (-0.3 т CO₂/год)")
     with col_b:
-        food = st.checkbox("🥗 Сократить потребление красного мяса до 1–2 раз в неделю (-0.6 т CO₂/год)")
-        recycle = st.checkbox("♻️ Сортировать отходы и отказаться от одноразового пластика (-0.25 т CO₂/год)")
-        trees = st.slider("🌳 Посадить деревьев в год:", min_value=0, max_value=20, value=2)
+        food = st.checkbox("🥗 Есть меньше красного мяса — 1–2 раза в неделю (-0.6 т CO₂/год)")
+        recycle = st.checkbox("♻️ Сортировать мусор и реже брать одноразовый пластик (-0.25 т CO₂/год)")
+        trees = st.slider("🌳 Сколько деревьев вы готовы посадить за год?", min_value=0, max_value=20, value=2)
 
     yearly_saved = (
         (0.4 if transport else 0)
@@ -389,14 +515,14 @@ with tab5:
 
     st.markdown("---")
     m1, m2, m3 = st.columns(3)
-    m1.metric("Экономия за 1 год", f"{yearly_saved:.2f} т CO₂")
-    m2.metric("Экономия за 10 лет", f"{ten_year_saved:.2f} т CO₂")
-    m3.metric("Эквивалент посаженных деревьев", f"🌲 {equivalent_trees} шт.")
+    m1.metric("Ваш вклад за 1 год", f"-{yearly_saved:.2f} т CO₂")
+    m2.metric("Ваш вклад за 10 лет", f"-{ten_year_saved:.2f} т CO₂")
+    m3.metric("Это как посадить", f"🌲 {equivalent_trees} деревьев")
 
     if ten_year_saved > 0:
-        st.markdown("#### 🏙️ Масштаб города")
+        st.markdown(f"#### 🏙️ А если нас поддержат жители г. {selected_city}?")
         participants = st.slider(
-            f"Сколько жителей г. {selected_city} поддержат эти привычки?",
+            "Выберите количество жителей, которые присоединятся:",
             min_value=1000,
             max_value=100000,
             value=10000,
@@ -406,7 +532,7 @@ with tab5:
         cars_removed = int(city_saved / 4.6)
 
         st.success(
-            f"Если так поступят **{participants:,} жителей г. {selected_city}**, "
-            f"город предотвратит выброс **{city_saved:,.0f} тонн CO₂** за 10 лет — "
-            f"это эквивалентно тому, как если бы с дорог города на год убрали **{cars_removed:,} автомобилей**!"
+            f"Если так сделают **{participants:,} жителей г. {selected_city}**, "
+            f"мы сократим выбросы на **{city_saved:,.0f} тонн CO₂** за 10 лет — "
+            f"словно с улиц города на целый год убрали **{cars_removed:,} автомобилей**!"
         )
