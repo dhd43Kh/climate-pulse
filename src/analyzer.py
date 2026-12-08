@@ -11,14 +11,21 @@ from data.cities_config import CITIES
 DATA_PATH = os.path.join(BASE_DIR, "data", "climate_data.csv")
 
 
+from src.data_loader import load_all_cities
+
+
 def load_data() -> pd.DataFrame:
-    """Загружает и подготавливает климатические данные."""
+    """Загружает и подготавливает климатические данные (при необходимости создает базу)."""
+    if not os.path.exists(DATA_PATH) or os.path.getsize(DATA_PATH) == 0:
+        load_all_cities()
+
     df = pd.read_csv(DATA_PATH)
     df = df.dropna(subset=["temp"])
     df["date"] = pd.to_datetime(df["date"])
     df["year"] = df["date"].dt.year
     df["month"] = df["date"].dt.month
     return df
+
 
 
 def get_annual_stats(df: pd.DataFrame, city: str, season: str = "Весь год") -> pd.DataFrame:
