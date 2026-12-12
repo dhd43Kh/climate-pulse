@@ -36,7 +36,7 @@ st.markdown(
         font-weight: 600;
         padding: 10px 18px;
     }
-    .verdict-box {
+        .verdict-box {
         background-color: #EFF6FF;
         border-left: 5px solid #3B82F6;
         padding: 16px 20px;
@@ -45,6 +45,9 @@ st.markdown(
         font-size: 17px;
         line-height: 1.5;
         color: #1E3A8A;
+    }
+    [data-testid="stElementToolbar"] {
+        display: none;
     }
     </style>
     """,
@@ -407,6 +410,12 @@ with tab4:
             ["Приблизить к городу", "Показать весь мир"],
             horizontal=True,
         )
+        if "map_reset_id" not in st.session_state:
+            st.session_state.map_reset_id = 0
+        if st.button("🎯 Вернуть камеру на город", key="reset_map_btn", use_container_width=True):
+            st.session_state.map_reset_id += 1
+
+
 
     target_row = world_df[world_df["city"] == map_search_city].iloc[0]
     target_lat = float(target_row["lat"])
@@ -478,7 +487,13 @@ with tab4:
         margin=dict(l=0, r=0, t=10, b=0),
         showlegend=False,
     )
-    st.plotly_chart(fig_map, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(
+        fig_map,
+        use_container_width=True,
+        key=f"world_map_{map_search_city}_{map_view_mode}_{st.session_state.map_reset_id}",
+        config={"displayModeBar": False},
+    )
+
 
     st.subheader("🏆 Список городов: где потеплело сильнее всего")
     st.caption("Нажмите на название любого столбца, чтобы отсортировать список.")
