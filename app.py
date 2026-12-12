@@ -494,11 +494,20 @@ with tab4:
         config={"displayModeBar": False},
     )
 
-
-    st.subheader("🏆 Список городов: где потеплело сильнее всего")
+        st.subheader("🏆 Список городов: где потеплело сильнее всего")
     st.caption("Нажмите на название любого столбца, чтобы отсортировать список.")
+    search_query = st.text_input(
+        "🔎 Поиск по буквам (введите начало города или страны, например: Крас, Аф, Бра):",
+        placeholder="Начните вводить название...",
+    )
     display_df = world_df[["city", "country", "current_avg", "temp_change", "hottest_year"]].copy()
-    max_change = float(display_df["temp_change"].max())
+    if search_query:
+        q = search_query.strip().lower()
+        display_df = display_df[
+            display_df["city"].str.lower().str.contains(q)
+            | display_df["country"].str.lower().str.contains(q)
+        ]
+    max_change = float(world_df["temp_change"].max())
 
     st.dataframe(
         display_df,
