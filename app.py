@@ -330,16 +330,18 @@ with tab3:
         x=annual_df["year"],
         y=annual_df["avg_temp"],
         mode="lines+markers",
-        name="Реальная температура (1970–2025)",
+        name="Сейчас (1970–2025)",
         line=dict(color="#1f77b4", width=2),
+        hovertemplate="%{y:.1f} °C<extra>Сейчас</extra>",
     ))
 
     fig_pred.add_trace(go.Scatter(
         x=f_df["year"],
         y=f_df["trend_temp"],
         mode="lines",
-        name="Прогноз на будущее",
+        name="Прогноз",
         line=dict(color="#d62728", dash="dash", width=3),
+        hovertemplate="%{y:.1f} °C<extra>Прогноз</extra>",
     ))
 
     fig_pred.update_layout(
@@ -349,7 +351,9 @@ with tab3:
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         hovermode="x unified",
+        hoverlabel=dict(namelength=-1),
     )
+
     st.plotly_chart(fig_pred, use_container_width=True, config={"displayModeBar": False})
 
     st.markdown(f"### 🛡️ Как подготовить г. {selected_city} к изменению погоды?")
