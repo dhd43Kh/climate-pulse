@@ -96,3 +96,4 @@ if __name__ == "__main__":
     print("Статистика по Красноярску:", get_city_summary(krs_annual))
 
 #
+
