@@ -95,4 +95,4 @@ if __name__ == "__main__":
     krs_annual = get_annual_stats(data, "РљСЂР°СЃРЅРѕСЏСЂСЃРє")
     print("РЎС‚Р°С‚РёСЃС‚РёРєР° РїРѕ РљСЂР°СЃРЅРѕСЏСЂСЃРєСѓ:", get_city_summary(krs_annual))
 
-# Модуль аналитики и ML-прогноза
+#

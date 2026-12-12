@@ -254,4 +254,4 @@ CITIES = [
 ]
 
 CITIES = {item["city"]: {"country": item["country"], "lat": item["lat"], "lon": item["lon"]} for item in CITIES}
-# База координат 236 городов мира
+#
