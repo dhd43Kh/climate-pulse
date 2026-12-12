@@ -91,7 +91,12 @@ annual_df = get_annual_stats(df, selected_city, season=selected_season)
 summary = get_city_summary(annual_df)
 
 st.sidebar.markdown("---")
-csv_export = annual_df.to_csv(index=False).encode("utf-8-sig")
+export_df = pd.DataFrame({
+    "Год": annual_df["year"],
+    "Средняя температура": annual_df["avg_temp"].map(lambda x: f"{x}°"),
+    "Отличие от обычной погоды": annual_df["anomaly"].map(lambda x: f"{x:+.2f}°"),
+})
+csv_export = export_df.to_csv(index=False, sep=";").encode("utf-8-sig")
 st.sidebar.download_button(
     label=f"📥 Скачать таблицу по г. {selected_city}",
     data=csv_export,
@@ -494,7 +499,7 @@ with tab4:
         config={"displayModeBar": False},
     )
 
-        st.subheader("🏆 Список городов: где потеплело сильнее всего")
+    st.subheader("🏆 Список городов: где потеплело сильнее всего")
     st.caption("Нажмите на название любого столбца, чтобы отсортировать список.")
     search_query = st.text_input(
         "🔎 Поиск по буквам (введите начало города или страны, например: Крас, Аф, Бра):",
@@ -579,3 +584,4 @@ with tab5:
             f"воздух станет чище на **{city_saved:,.0f} тонн вредных газов** за 10 лет — "
             f"словно с улиц города на целый год убрали **{cars_removed:,} машин**!"
         )
+# ������� ������ ���������� Streamlit
